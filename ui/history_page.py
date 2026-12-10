@@ -70,10 +70,9 @@ class HistoryPage(ctk.CTkFrame):
                 "No history yet — organize a folder and it will show up here."
             ctk.CTkLabel(self.list, text=msg, font=theme.font(14), text_color=theme.PALETTE["muted"]).pack(pady=50)
             return
-        undoable = history_manager.last_undoable()
-        undoable_id = undoable["id"] if undoable else None
+        undoable_ids = {e["id"] for e in history_manager.undoable_entries()}
         for index, entry in enumerate(entries[:MAX_CARDS]):
-            self._entry_card(entry, index, entry.get("id") == undoable_id)
+            self._entry_card(entry, index, entry.get("id") in undoable_ids)
         if len(entries) > MAX_CARDS:
             ctk.CTkLabel(self.list, text=f"Showing the newest {MAX_CARDS} of {len(entries)} records. Use search to narrow down.",
                          font=theme.font(12), text_color=theme.PALETTE["muted"]).pack(pady=12)
@@ -88,11 +87,14 @@ class HistoryPage(ctk.CTkFrame):
         if entry.get("undone"):
             ctk.CTkLabel(top, text="UNDONE", font=theme.font(11, "bold"), text_color=theme.PALETTE["muted"],
                          fg_color=theme.PALETTE["surface2"], corner_radius=6, width=64, height=22).pack(side="left", padx=10)
+        if entry.get("kind") in ("rename", "watch"):
+            ctk.CTkLabel(top, text=entry["kind"].upper(), font=theme.font(11, "bold"), text_color=theme.PALETTE["accent"],
+                         fg_color=theme.PALETTE["accent_soft"], corner_radius=6, width=64, height=22).pack(side="left", padx=10)
         total = entry.get("stats", {}).get("Total", 0)
         ctk.CTkLabel(top, text=f"{total:,} files", font=theme.font(14, "bold"),
                      text_color=theme.PALETTE["accent"]).pack(side="right")
         if can_undo:
-            button(top, "Undo", self.app.organize_page.undo_last, kind="secondary", width=64, height=26,
+            button(top, "Undo", lambda eid=entry["id"]: self.undo_entry(eid), kind="secondary", width=64, height=26,
                    font=theme.font(12, "bold")).pack(side="right", padx=12)
         ctk.CTkLabel(box, text=elide(entry.get("folder", ""), 90), font=theme.font(13),
                      text_color=theme.PALETTE["muted"], anchor="w").pack(fill="x", padx=18, pady=(2, 8))
@@ -112,6 +114,17 @@ class HistoryPage(ctk.CTkFrame):
             done=lambda b=box: b.configure(border_color=theme.PALETTE["border"])))
 
     # ------------------------------------------------------------------ actions
+    def undo_entry(self, entry_id: str) -> None:
+        entry = next((e for e in history_manager.undoable_entries() if e["id"] == entry_id), None)
+        if not entry or not messagebox.askyesno(
+                "Undo run", f"Move {len(entry['moves']):,} file(s) back to where they came from?\n\n{entry['folder']}"):
+            return
+        restored, skipped = history_manager.undo_entry(entry_id)
+        self.app.after_history_change(None)
+        self.app.organize_page._refresh_undo_state()
+        note = f" ({skipped} could not be restored)" if skipped else ""
+        self.app.toast.show(f"Restored {restored:,} files{note}", "info")
+
     def export_csv(self) -> None:
         entries = history_manager.load_history()
         if not entries:

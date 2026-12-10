@@ -12,6 +12,7 @@ from utils.system import open_path
 
 from . import theme
 from .folder_float import FolderFloat
+from .plan_window import PlanWindow
 from .widgets import DropZone, PageHeader, button, card
 
 
@@ -55,7 +56,11 @@ class OrganizePage(ctk.CTkFrame):
         self.preview_only = ctk.CTkSwitch(summary, text="Preview only (don't move any files)",
                                           progress_color=theme.PALETTE["accent"], font=theme.font(13),
                                           text_color=theme.PALETTE["text"])
-        self.preview_only.pack(anchor="w", padx=20, pady=(0, 14))
+        self.preview_only.pack(anchor="w", padx=20, pady=(0, 6))
+        self.recursive_switch = ctk.CTkSwitch(summary, text="Include subfolders", command=self._on_recursive,
+                                              progress_color=theme.PALETTE["accent"], font=theme.font(13),
+                                              text_color=theme.PALETTE["text"])
+        self.recursive_switch.pack(anchor="w", padx=20, pady=(0, 14))
 
         actions = ctk.CTkFrame(left, fg_color="transparent")
         actions.pack(fill="x", pady=(12, 0))
@@ -65,6 +70,8 @@ class OrganizePage(ctk.CTkFrame):
         self.organize_button.grid(row=0, column=0, sticky="ew", padx=(0, 6))
         self.undo_button = button(actions, "Undo last run", self.undo_last, kind="secondary", height=46)
         self.undo_button.grid(row=0, column=1, sticky="ew", padx=(6, 0))
+        self.plan_button = button(actions, "Show planned moves", self.show_plan, kind="secondary", height=38)
+        self.plan_button.grid(row=1, column=0, columnspan=2, sticky="ew", pady=(10, 0))
 
         self.progress = ctk.CTkProgressBar(left, height=8, corner_radius=4, progress_color=theme.PALETTE["accent"],
                                            fg_color=theme.PALETTE["surface2"])
@@ -111,13 +118,38 @@ class OrganizePage(ctk.CTkFrame):
 
     def rescan(self) -> None:
         try:
-            stats = organizer.scan(self.selected_folder)
+            stats = organizer.scan(self.selected_folder, recursive=self._recursive())
         except OSError as exc:
             messagebox.showerror("Cannot read folder", str(exc))
             return
         self.counts = {k: stats[k] for k in CATEGORIES}
         self.folder.set_counts(self.counts)
         self._update_summary()
+
+    def _recursive(self) -> bool:
+        return bool(self.recursive_switch.get())
+
+    def _on_recursive(self) -> None:
+        if self.selected_folder and not self.running:
+            self.rescan()
+
+    def _plan(self) -> list:
+        """What a real run would do right now (uses the categories that are on and the custom rules)."""
+        return organizer.plan_moves(self.selected_folder, self.folder.get_selected(), list(self.app.rules),
+                                    recursive=self._recursive())
+
+    def show_plan(self) -> None:
+        if self.running:
+            return
+        if not self.selected_folder or not Path(self.selected_folder).is_dir():
+            messagebox.showwarning("Warning", "Please select an existing folder first.")
+            return
+        try:
+            moves = self._plan()
+        except OSError as exc:
+            messagebox.showerror("Cannot read folder", str(exc))
+            return
+        self.plan_window = PlanWindow(self, self.selected_folder, moves, self.organize_files)
 
     def _enabled_total(self) -> int:
         return sum(self.counts.get(k, 0) for k in self.folder.get_selected())
@@ -149,7 +181,11 @@ class OrganizePage(ctk.CTkFrame):
             messagebox.showwarning("Warning", "Switch on at least one category.")
             return
         self.rescan()
-        total = self._enabled_total()
+        try:
+            total = len(self._plan())
+        except OSError as exc:
+            messagebox.showerror("Cannot read folder", str(exc))
+            return
         if total == 0:
             self.app.toast.show("Nothing to organize in those categories", "info")
             return
@@ -157,7 +193,9 @@ class OrganizePage(ctk.CTkFrame):
         if not dry and settings_manager.get("confirm_before_organize"):
             if not messagebox.askyesno("Organize files",
                                        f"Move {total:,} file(s) into category folders inside:\n\n{self.selected_folder}\n\n"
-                                       "You can undo this afterwards."):
+                                       + ("Files in subfolders are included.\n\n" if self._recursive() else "")
+                                       + (f"{len(self.app.rules)} custom rule(s) will be applied first.\n\n" if self.app.rules else "")
+                                       + "You can undo this afterwards."):
                 return
         self._set_running(True)
         self.progress.set(0)
@@ -165,10 +203,12 @@ class OrganizePage(ctk.CTkFrame):
                               text_color=theme.PALETTE["muted"])
         self._started = time.perf_counter()
         folder = self.selected_folder
+        active_rules = list(self.app.rules)
+        recursive = self._recursive()
 
         def work():
             try:
-                result = organizer.organize(folder, enabled, dry_run=dry,
+                result = organizer.organize(folder, enabled, dry_run=dry, rules=active_rules, recursive=recursive,
                                             progress=lambda d, t, n: self.queue.put(("progress", d, t, n)))
                 self.queue.put(("done", result, dry))
             except Exception as exc:  # reported on the UI thread
@@ -247,8 +287,7 @@ class OrganizePage(ctk.CTkFrame):
         if not messagebox.askyesno("Undo last run",
                                    f"Move {count:,} file(s) back to where they came from?\n\n{entry['folder']}"):
             return
-        restored, skipped = organizer.undo([tuple(m) for m in entry["moves"]])
-        history_manager.mark_undone(entry["id"])
+        restored, skipped = history_manager.undo_entry(entry["id"])
         if self.selected_folder and Path(self.selected_folder).is_dir():
             self.rescan()
         self.app.after_history_change(None)
