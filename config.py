@@ -31,6 +31,10 @@ def _data_dir() -> Path:
 DATA_DIR = Path(os.environ.get("SFOP_DATA_DIR") or _data_dir())
 HISTORY_FILE = DATA_DIR / "history.json"
 SETTINGS_FILE = DATA_DIR / "settings.json"
+PRESETS_FILE = DATA_DIR / "presets.json"
+JOURNAL_DIR = DATA_DIR / "journal"
+LOG_FILE = DATA_DIR / "operations.log"
+QUARANTINE_DIR = DATA_DIR / "quarantine"
 LEGACY_HISTORY_FILES = (Path("history") / "history.txt", BASE_DIR / "history" / "history.txt")
 
 MAX_HISTORY_ENTRIES = 200

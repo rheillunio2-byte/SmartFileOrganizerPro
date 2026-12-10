@@ -1,0 +1,17 @@
+SMART FILE ORGANIZER PRO
+========================
+
+WINDOWS:   double-click  "RUN (Windows).bat"
+           (first run installs what it needs; Python 3.10+ must be installed)
+
+MAC/LINUX: open a terminal in this folder and run   ./run.sh
+           (Linux may also need:  sudo apt install python3-tk)
+
+Folders
+  ui/ utils/ assets/   the program itself
+  tests/               automated tests (they only use temporary folders)
+  README.md            full guide: features, safety, limits
+  CHANGELOG.md         what changed
+
+Tip: try it on a COPY of a messy folder first. Use "Preview only" or
+"Show planned moves", and "Undo last run" if you change your mind.
