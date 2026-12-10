@@ -100,6 +100,18 @@ def draw_icon(cv: tk.Canvas, name: str, color: str, size: int = 20) -> None:
     elif name == "organize":
         cv.create_polygon([2 * u, 5 * u, 8 * u, 5 * u, 10 * u, 7 * u, 18 * u, 7 * u, 18 * u, 16 * u, 2 * u, 16 * u], **kw)
         cv.create_line(7 * u, 11.5 * u, 13 * u, 11.5 * u, fill=color, width=kw["width"])
+    elif name == "duplicates":
+        cv.create_rectangle(2 * u, 2 * u, 12 * u, 12 * u, **kw)
+        cv.create_rectangle(8 * u, 8 * u, 18 * u, 18 * u, **kw)
+    elif name == "storage":
+        cv.create_oval(3 * u, 2.5 * u, 17 * u, 7 * u, **kw)
+        cv.create_line(3 * u, 4.7 * u, 3 * u, 15.3 * u, fill=color, width=kw["width"])
+        cv.create_line(17 * u, 4.7 * u, 17 * u, 15.3 * u, fill=color, width=kw["width"])
+        cv.create_arc(3 * u, 13 * u, 17 * u, 17.5 * u, start=180, extent=180, style="arc", outline=color, width=kw["width"])
+    elif name == "tools":
+        cv.create_line(3 * u, 17 * u, 11 * u, 9 * u, fill=color, width=kw["width"] + 1)
+        cv.create_oval(10 * u, 2.5 * u, 17.5 * u, 10 * u, **kw)
+        cv.create_oval(2 * u, 15 * u, 5 * u, 18 * u, outline=color, width=kw["width"], fill="")
     elif name == "history":
         cv.create_oval(2.5 * u, 2.5 * u, 17.5 * u, 17.5 * u, **kw)
         cv.create_line(10 * u, 5.5 * u, 10 * u, 10 * u, 13.5 * u, 12 * u, fill=color, width=kw["width"])

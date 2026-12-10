@@ -186,5 +186,181 @@ adv(1.0)
 app.cursor_fx.disable()
 check(not app.cursor_fx.active, "cursor overlay disables cleanly")
 
+# ---- Stage 4 pages: duplicates, storage, recovery, per-run undo -------------------------------
+import sys as _sys  # noqa: E402
+from utils import journal, safe_ops  # noqa: E402
+
+mb = _sys.modules["tkinter.messagebox"]
+
+
+def wait(task):
+    for _ in range(400):
+        adv(0.05)
+        if not task.running:
+            return
+        time.sleep(0.01)
+
+
+app.show_page("duplicates"); adv(0.5)
+dd = Path(tempfile.mkdtemp())
+(dd / "one.txt").write_text("same content"); (dd / "two.txt").write_text("same content"); (dd / "other.txt").write_text("different")
+dp = app.duplicates_page
+dp.folder = str(dd)
+dp.scan(); wait(dp.task)
+check(dp.report and len(dp.report.groups) == 1 and dp.report.duplicate_files == 1, "duplicates page finds one group by content")
+check(len(dp.keep) == 1, "a copy to keep is pre-selected")
+mb.askyesno = lambda *a, **k: False
+dp.quarantine_selected()
+check(sum(1 for f in dd.iterdir()) == 3, "declining the confirmation moves nothing")
+mb.askyesno = lambda *a, **k: True
+dp.quarantine_selected(); wait(dp.task)
+check(sum(1 for f in dd.iterdir()) == 2 and len(safe_ops.list_batches()) == 1, "extras go to quarantine, one copy stays")
+check(not dp.report.groups, "resolved group disappears from the list")
+dp.restore_last()
+check(sum(1 for f in dd.iterdir()) == 3 and not safe_ops.list_batches(), "restore puts the quarantined file back")
+dp.scan(); wait(dp.task); dp.quarantine_selected(); wait(dp.task)
+mb.askyesno = lambda *a, **k: False
+dp.empty_quarantine()
+check(len(safe_ops.list_batches()) == 1, "declining permanent deletion keeps the quarantine")
+mb.askyesno = lambda *a, **k: True
+dp.empty_quarantine()
+check(not safe_ops.list_batches(), "confirmed permanent deletion empties the quarantine")
+
+app.show_page("storage"); adv(0.5)
+sp = app.storage_page
+sp.folder = str(dd)
+sp.analyze(); wait(sp.task)
+check("2 files" in sp.status._text, "storage page analyzes the folder")
+check(len(sp.largest_rows.winfo_children()) == 2, "largest files are listed")
+sp.q_name._value = "other"
+sp.search(); wait(sp.task)
+check(len(sp.results.winfo_children()) == 1, "search finds the file by name")
+sp.q_min._value = "abc"
+before = len(sp.results.winfo_children())
+sp.search()
+check(not sp.task.running and len(sp.results.winfo_children()) == before, "bad filter input is rejected without running")
+
+# interrupted-run recovery on start-up
+rd = Path(tempfile.mkdtemp())
+(rd / "x.png").write_text("x")
+moved = safe_ops.safe_move(rd / "x.png", rd / "Images" / "x.png")
+j = journal.Journal(rd); j.record(rd / "x.png", moved, "Images"); j.abandon()
+mb.askyesno = lambda *a, **k: True   # Yes = undo
+app._recover_interrupted()
+check((rd / "x.png").exists() and not journal.pending(), "start-up recovery can undo an interrupted run")
+moved = safe_ops.safe_move(rd / "x.png", rd / "Images" / "x.png")
+j = journal.Journal(rd); j.record(rd / "x.png", moved, "Images"); j.abandon()
+mb.askyesno = lambda *a, **k: False  # No = keep
+app._recover_interrupted()
+kept = history_manager.undoable_entries()[0]
+check(not journal.pending() and kept["stats"]["Images"] == 1, "start-up recovery can keep it in History")
+mb.askyesno = lambda *a, **k: True
+app.history_page.undo_entry(kept["id"])
+check((rd / "x.png").exists(), "any history entry can be undone from the History page")
+
+# ---- Stage 5: tools page (rules, rename, watch) and dashboard scan info -----------------------
+from utils import rules as rules_mod  # noqa: E402
+
+check("Duplicates" in app.dashboard.meta._text and "Scanned" in app.dashboard.meta._text,
+      "dashboard shows scan and duplicate savings")
+
+app.show_page("tools"); adv(0.5)
+tp = app.tools_page
+for entry, text in ((tp.r_name, "inv"), (tp.r_dest, "Docs"), (tp.r_ext, "pdf"), (tp.r_contains, ""), (tp.r_regex, ""),
+                    (tp.r_min, ""), (tp.r_max, "")):
+    entry._value = text
+tp.add_rule()
+check(len(app.rules) == 1 and rules_mod.load_active()[0].destination == "Docs", "rule added and saved between runs")
+tp.r_name._value, tp.r_dest._value = "bad", "../escape"
+msgs = len(stub_tk.MESSAGES)
+tp.add_rule()
+check(len(app.rules) == 1 and len(stub_tk.MESSAGES) == msgs + 1, "unsafe rule is rejected with a message")
+tp.r_dest._value, tp.r_ext._value = "More", "png"
+tp.r_name._value = "second"
+tp.add_rule(); tp.move_rule(1)
+check([r.name for r in app.rules] == ["second", "inv"], "rules can be reordered")
+tp.preset_name._value = "work"; tp.save_preset()
+app.rules.clear(); tp.preset_menu.set("work"); tp.load_preset()
+check(len(app.rules) == 2, "preset saved and loaded")
+tp.remove_rule(0); tp.remove_rule(0)
+check(app.rules == [] and rules_mod.load_active() == [], "rules removed")
+
+# organize page uses the active rules
+settings_manager.set_value("auto_open_folder", False)
+app.rules.append(rules_mod.Rule("inv", "Docs", extensions=["pdf"]))
+od = Path(tempfile.mkdtemp()); (od / "x.pdf").write_text("x")
+app.show_page("organize"); adv(0.5)
+org.set_folder(str(od)); org.preview_only._value = 0
+org.organize_files()
+for _ in range(200):
+    adv(0.05)
+    if not org.running:
+        break
+    time.sleep(0.01)
+check((od / "Docs" / "x.pdf").exists(), "organize page applies custom rules")
+app.rules.clear()
+
+# bulk rename: preview -> rename -> undo
+app.show_page("tools"); adv(0.5)
+rn = Path(tempfile.mkdtemp())
+for name in ("a.txt", "b.txt"):
+    (rn / name).write_text(name)
+tp.rename_folder = str(rn)
+tp.p_pattern._value, tp.p_start._value, tp.p_ext._value, tp.p_find._value, tp.p_replace._value = "doc_{n:02}.{ext}", "", "", "", ""
+tp.preview_rename()
+check(len([p for p in tp.plans if p.changed and not p.error]) == 2 and tp.rename_button.kw.get("state") == "normal",
+      "rename preview lists the changes")
+check((rn / "a.txt").exists(), "preview does not rename anything")
+tp.run_rename(); wait(tp.task)
+check((rn / "doc_01.txt").exists() and (rn / "doc_02.txt").exists(), "rename runs")
+check(history_manager.load_history()[-1]["kind"] == "rename", "rename is recorded in History")
+tp.undo_rename()
+check((rn / "a.txt").read_text() == "a.txt" and (rn / "b.txt").exists(), "rename can be undone")
+
+# watch mode: protected folder refused, then a real watch over a temp folder
+tp.watch_folder = str(Path.home()); tp.watch_switch._value = 1
+tp.toggle_watch()
+check(tp.watcher is None and tp.watch_switch.get() == 0, "watching a protected folder is refused")
+wd = Path(tempfile.mkdtemp()); (wd / "new.png").write_text("x"); (wd / "movie.mp4.part").write_text("x")
+tp.watch_folder = str(wd); tp.watch_switch._value = 1
+tp.toggle_watch()
+check(tp.watcher is not None, "watch mode starts after confirmation")
+for _ in range(60):
+    adv(1.0)
+    time.sleep(0.02)
+    if (wd / "Images" / "new.png").exists():
+        break
+adv(0.5)  # let the UI thread pick up the finished result
+check((wd / "Images" / "new.png").exists() and (wd / "movie.mp4.part").exists(), "watch moves the finished file, leaves the partial download")
+check(any(e.get("kind") == "watch" for e in history_manager.load_history()), "watch run is saved to History")
+tp.watch_switch._value = 0; tp.toggle_watch()
+check(tp.watcher is None, "watching can be stopped")
+
+# ---- planned-moves table + subfolders ----------------------------------------------------------
+pw_dir = Path(tempfile.mkdtemp())
+(pw_dir / "top.png").write_text("x"); (pw_dir / "sub").mkdir(); (pw_dir / "sub" / "deep.pdf").write_text("x")
+app.show_page("organize"); adv(0.5)
+org.set_folder(str(pw_dir))
+check(org.counts["Images"] == 1 and org.counts["Documents"] == 0, "scan is top-level by default")
+org.recursive_switch._value = 1; org._on_recursive()
+check(org.counts["Documents"] == 1, "'Include subfolders' counts nested files")
+org.show_plan()
+check(org.plan_window.rows == 2 and (pw_dir / "top.png").exists(), "planned-moves window lists the moves and moves nothing")
+org.plan_window.destroy()
+app.rules.append(rules_mod.Rule("pdfs", "PDFs", extensions=["pdf"]))
+pill_docs = [p for p in ff.pills if p.key == "Documents"][0]
+if "Documents" in ff.get_selected():
+    fire(ff, "<ButtonPress-1>", x=pill_docs.x, y=pill_docs.y); fire(ff, "<ButtonRelease-1>", x=pill_docs.x, y=pill_docs.y)
+check(len(org._plan()) == 2, "a rule still plans files whose category is switched off")
+org.preview_only._value = 0
+org.organize_files()
+for _ in range(200):
+    adv(0.05)
+    if not org.running:
+        break
+    time.sleep(0.01)
+check((pw_dir / "PDFs" / "deep.pdf").exists() and (pw_dir / "Images" / "top.png").exists(), "recursive organize with rules runs")
+app.rules.clear()
+
 app._close()
 print("ALL SMOKE CHECKS PASSED")

@@ -161,7 +161,8 @@ def install():
     ctk.__version__ = "5.2.2"
     ctk._mode = "Dark"
     for name in ("CTk", "CTkFrame", "CTkLabel", "CTkButton", "CTkProgressBar", "CTkSwitch", "CTkEntry",
-                 "CTkSegmentedButton", "CTkScrollableFrame", "CTkTextbox", "CTkOptionMenu", "CTkCheckBox"):
+                 "CTkSegmentedButton", "CTkScrollableFrame", "CTkTextbox", "CTkOptionMenu", "CTkCheckBox",
+                 "CTkToplevel"):
         setattr(ctk, name, type(name, (Widget,), {}))
     class CTkEntry(Widget):
         def __init__(self, *a, **k):

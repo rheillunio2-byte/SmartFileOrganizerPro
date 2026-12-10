@@ -7,8 +7,8 @@ from . import theme
 from .anim import Tween, ease_out_back
 from .widgets import bind_hover, draw_icon
 
-ITEMS = [("Dashboard", "dashboard"), ("Organize", "organize"), ("History", "history"),
-         ("Settings", "settings"), ("About", "about")]
+ITEMS = [("Dashboard", "dashboard"), ("Organize", "organize"), ("Duplicates", "duplicates"), ("Storage", "storage"),
+         ("Tools", "tools"), ("History", "history"), ("Settings", "settings"), ("About", "about")]
 ITEM_H, ITEM_GAP, ITEM_TOP = 46, 6, 150
 
 
@@ -86,7 +86,7 @@ class Sidebar(ctk.CTkFrame):
         self.indicator = ctk.CTkFrame(self, width=4, height=26, corner_radius=2, fg_color=theme.PALETTE["accent"])
         self.indicator.place(x=0, y=ITEM_TOP + 10)
 
-        self.footer = ctk.CTkLabel(self, text=f"v{config.APP_VERSION}   •   Ctrl+1–5 to navigate",
+        self.footer = ctk.CTkLabel(self, text=f"v{config.APP_VERSION}   •   Ctrl+1–8 to navigate",
                                    font=theme.font(11), text_color=theme.PALETTE["muted"])
         self.footer.place(relx=0.5, rely=1.0, y=-18, anchor="s")
         theme.on_change(self.refresh_colors)

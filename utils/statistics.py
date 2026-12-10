@@ -9,7 +9,7 @@ from .history_manager import load_history
 def get_latest_statistics() -> dict[str, int]:
     """Stats of the most recent (not undone) run."""
     for entry in reversed(load_history()):
-        if not entry.get("undone"):
+        if not entry.get("undone") and entry.get("kind") != "rename":
             stats = empty_stats()
             stats.update({k: int(v) for k, v in entry.get("stats", {}).items() if k in stats})
             return stats
@@ -21,7 +21,7 @@ def get_lifetime_statistics() -> dict[str, object]:
     runs = 0
     last = ""
     for entry in load_history():
-        if entry.get("undone"):
+        if entry.get("undone") or entry.get("kind") == "rename":
             continue
         runs += 1
         last = entry.get("timestamp", last)

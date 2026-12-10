@@ -96,6 +96,8 @@ class FolderFloat(tk.Canvas, CanvasLoop):
 
     def replay(self) -> None:
         """Close instantly and spring the pills out again."""
+        if not self._geo:  # not laid out yet: the first build plays the entrance by itself
+            return
         self.open = True
         self.open_p = 0.0
         self.t_open = self.clock

@@ -10,12 +10,12 @@ from . import theme
 from .widgets import PageHeader, button, card
 
 FEATURES = [
-    ("Smart sorting", "Sorts by file type into Images, Documents, Videos, Music, Archives and Others."),
-    ("Safe by design", "Never overwrites — name clashes get a numeric suffix. Hidden files are left alone."),
-    ("One-click undo", "Every run records its moves, so the latest run can be reversed."),
-    ("Preview mode", "See exactly what would move before anything is touched."),
-    ("Live dashboard", "Animated statistics and a distribution chart for your last run."),
-    ("Searchable history", "Filter past runs by folder, date or category and export them to CSV."),
+    ("Smart sorting", "By file type or your own rules, with a planned-moves preview, dry run and optional subfolders."),
+    ("Safe by design", "Never overwrites, refuses system folders, journals every move and recovers interrupted runs."),
+    ("Undo any run", "Every run is recorded in History, so any past organize, rename or watch run can be reversed."),
+    ("Duplicate finder", "Finds identical files by content and moves extras to a restorable quarantine."),
+    ("Storage & search", "See where space goes, find the biggest files and search by name, type, size or date."),
+    ("Rename & watch", "Bulk rename with preview, and a watch mode that tidies new files once they finish arriving."),
 ]
 
 

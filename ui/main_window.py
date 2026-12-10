@@ -1,17 +1,22 @@
+from tkinter import messagebox
+
 import customtkinter as ctk
 
 import config
-from utils import settings_manager
+from utils import history_manager, journal, rules as rules_mod, settings_manager
 from utils.statistics import get_latest_statistics
 
 from . import anim, theme
 from .about_page import AboutPage
 from .cursor_fx import CursorFX
 from .dashboard import Dashboard
+from .duplicates_page import DuplicatesPage
 from .history_page import HistoryPage
 from .organize_page import OrganizePage
 from .settings_page import SettingsPage
 from .sidebar import ITEMS, Sidebar
+from .storage_page import StoragePage
+from .tools_page import ToolsPage
 from .widgets import Toast
 
 
@@ -39,12 +44,18 @@ class MainWindow(ctk.CTk):
         self.container = ctk.CTkFrame(self, fg_color=theme.PALETTE["bg"], corner_radius=0)
         self.container.grid(row=0, column=1, sticky="nsew")
 
+        self.rules = rules_mod.load_active()  # custom organization rules in use (saved between runs)
+        self.scan_info: dict = {}
         self.dashboard = Dashboard(self.container)
         self.organize_page = OrganizePage(self.container, self)
+        self.duplicates_page = DuplicatesPage(self.container, self)
+        self.storage_page = StoragePage(self.container, self)
+        self.tools_page = ToolsPage(self.container, self)
         self.history_page = HistoryPage(self.container, self)
         self.settings_page = SettingsPage(self.container, self)
         self.about_page = AboutPage(self.container, self)
-        self.pages = {"dashboard": self.dashboard, "organize": self.organize_page, "history": self.history_page,
+        self.pages = {"dashboard": self.dashboard, "organize": self.organize_page, "duplicates": self.duplicates_page,
+                      "storage": self.storage_page, "tools": self.tools_page, "history": self.history_page,
                       "settings": self.settings_page, "about": self.about_page}
         self.current = ""
         self._slide = None
@@ -59,6 +70,7 @@ class MainWindow(ctk.CTk):
         if settings["cursor_effects"]:
             self.after(500, lambda: self.set_cursor_effects(True))
         theme.on_change(self._on_theme)
+        self.after(800, self._recover_interrupted)
         self.protocol("WM_DELETE_WINDOW", self._close)
 
     # ------------------------------------------------------------------ navigation
@@ -80,6 +92,22 @@ class MainWindow(ctk.CTk):
                                  easing=anim.ease_out_cubic)
         if hasattr(page, "on_show"):
             page.on_show()
+
+    def _recover_interrupted(self) -> None:
+        """A run that was cut short (crash, power loss) leaves a journal: offer to undo it or keep it."""
+        for info in journal.pending():
+            undo = messagebox.askyesno(
+                "Interrupted run found",
+                f"A previous run in:\n{info['folder']}\nstopped after moving {len(info['moves']):,} file(s).\n\n"
+                "Yes = move them back now (undo)\nNo = leave them where they are (kept in History, still undoable)")
+            restored, failed = history_manager.recover_interrupted(info["id"], keep=not undo)
+            self.toast.show(f"Restored {restored:,} file(s)" if undo else "Kept — see History", "info")
+        self.after_history_change(None)
+
+    def set_scan_info(self, **info) -> None:
+        """Pages report scan results (files, bytes, dup_files, dup_bytes) for the dashboard."""
+        self.scan_info.update(info)
+        self.dashboard.update_scan_info(self.scan_info)
 
     def after_history_change(self, stats) -> None:
         """Called by pages when the history changed (new run, undo, clear)."""
