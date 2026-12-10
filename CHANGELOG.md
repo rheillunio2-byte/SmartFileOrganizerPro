@@ -1,5 +1,25 @@
 # Changelog
 
+## Unreleased
+- UI polish after testing on a real display: compact scrollable dashboard (the bottom row was clipped), themed dropdowns, wrapped help text, removed phantom empty gaps, plural fix, updated About page.
+- Fixed a crash when opening the Organize page before it had been laid out.
+- Organize page: **Show planned moves** window (`organizer.plan_moves`) and **Include subfolders** option; rules now also apply to files whose category is switched off.
+- **Tools page**: custom rules editor with saved presets (active rules persist and apply to Organize), bulk rename with preview and undo, and watch mode.
+- `utils/watcher.py`: polling watcher that waits for files to stop changing and ignores partial downloads.
+- Dashboard shows the latest scan size and potential duplicate savings; History tags rename/watch runs.
+- README rewritten.
+- **Duplicates page**: scan a folder in the background, pick which copy to keep, move extras to a restorable quarantine (restore last / empty with explicit confirmation).
+- **Storage page**: usage by category, largest files, file search (name, type, size, date) and file details.
+- Interrupted-run recovery prompt at start-up; History can undo any past run.
+- `utils/storage.py`, `ui/tasks.py` (background worker helper).
+- `utils/safe_ops.py`: path validation, no-overwrite moves, quarantine/restore, confirmed-only purge, operation log.
+- `utils/duplicates.py`: chunked SHA-256 duplicate detection (size → partial hash → full hash).
+- `utils/rules.py`: custom organisation rules (first match wins) and saved presets.
+- `utils/renamer.py`: bulk rename with pattern tokens, preview, collision checks and undo.
+- `utils/journal.py`: every move is journaled; interrupted runs can be undone or kept (`history_manager.recover_interrupted`).
+- Undo any past run (`history_manager.undo_entry`), with partial-undo retry. `organize()` refuses protected folders, supports cancel, and uses `safe_move`.
+- `organizer.organize()` accepts `rules` and `rename_pattern`. These are not yet in the UI.
+
 ## 2.0.0
 
 ### New
